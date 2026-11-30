@@ -58,17 +58,17 @@ pub fn terminal_cell_aspect() -> Option<f32> {
 fn demo_scene() -> Scene {
     let sun_direction = Vec3::new(1., -0.5, 1.).normalize();
     Scene {
-        planets: vec![Planet::from_geometry(Vec3::new(0., 0., 5.), 2.)],
+        planets: vec![Planet::from_geometry(Vec3::new(0., 0., 5.), 2.).with_spin_speed(0.2).with_tilt(45.)],
         lights: vec![
             Light {
                 pose: Pose::new(Vec3::ZERO, Quat::from_rotation_arc(Vec3::Z, sun_direction)),
                 light_type: LightType::DirectionalLight,
-                color: Vec3::new(1., 1., 0.),
+                color: Vec3::new(0., 0., 0.),
             },
             Light {
                 pose: Pose::default(),
                 light_type: LightType::AmbientLight,
-                color: Vec3::new(0., 0.1, 0.1),
+                color: Vec3::new(1., 1., 1.),
             },
         ],
         camera: Camera::new(CameraType::Perspective {
