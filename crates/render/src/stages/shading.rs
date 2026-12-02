@@ -1,8 +1,7 @@
 //! Shading stage: turns a scene into a grid of linear-radiance fragments.
 //!
 //! TODO: spot lights, city lights, clouds.
-
-use glam::Vec3;
+use glam::{Vec3, UVec3};
 use scene::{
     Scene,
     geometry::HasPose,
@@ -12,10 +11,10 @@ use scene::{
 use std::iter::Sum;
 use std::ops::{Add, Div};
 
-use crate::trace::{
+use crate::{ trace::{
     intersect::{Hit, intersect_planets, intersect_with_one},
     ray::Ray,
-};
+}};
 
 use crate::grid::Grid;
 
@@ -41,6 +40,8 @@ pub struct ShadeSettings {
     /// Supersampling: number of samples per cell vertically, 1 samples the center only.
     /// Using twice `samples_x` spreads samples evenly over a 2:1 cell
     pub samples_y: usize,
+    /// Settings for how to generate stars
+    pub star_settings : StarSettings,
 }
 
 impl Default for ShadeSettings {
@@ -50,6 +51,7 @@ impl Default for ShadeSettings {
             cell_aspect: 2.,
             samples_x: 1,
             samples_y: 1,
+            star_settings : StarSettings::default(),
         }
     }
 }
@@ -145,29 +147,93 @@ fn shade_ray(ray: &Ray, scene: &Scene, settings: &ShadeSettings) -> ShadeFragmen
             hit: 1.,
             color: shade_hit(&hit, scene, settings),
         },
-        None => ShadeFragment::default(),
+        None => generate_star(ray, &settings.star_settings),
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StarSettings {
+    /// Lower bound color in unbounded linear light
+    pub low_color : Vec3,
+    /// Higher bound color in unbounded linear light
+    pub high_color : Vec3,
+    /// Lower bound for brightness 
+    pub low_brightness : f32,
+    /// Higher bound for brightness
+    pub high_brightness : f32,
+    /// Number between 0 and 1, 1 gives star all the time and 0 never
+    pub exist_threshold : f32,
+}
+
+impl Default for StarSettings {
+   fn default() -> Self {
+       StarSettings { 
+            // Warm reddish white to white, at full intensity so brightness alone scales them
+            low_color: Vec3::new(1.0, 0.514, 0.305),
+            high_color: Vec3::new(1.0, 0.913, 0.831),
+            low_brightness: 0.2, high_brightness: 3.,
+            exist_threshold: 0.01
+        }
+   } 
+}
+
+
+fn generate_star(ray : &Ray, settings : &StarSettings) -> ShadeFragment {
+    let (exists, color_lerp, brightness_lerp) = random_from_dir(ray.direction);
+    if exists < settings.exist_threshold {
+        ShadeFragment { 
+            hit: 0., 
+            color: settings.low_color.lerp(settings.high_color, color_lerp) * 
+            // Cubed so most stars are faint and only a few are bright
+            lerp(settings.low_brightness, settings.high_brightness, brightness_lerp.powi(3))
+        } 
+    } else {
+        ShadeFragment::default()
+    }
+}
+
+fn lerp(a : f32, b : f32, t : f32) -> f32 {
+    a + (b-a) * t
+}
+
+fn random_from_dir(dir: Vec3) -> (f32, f32, f32) {
+    let q = (dir.normalize_or_zero() * 300.0).round().as_ivec3();
+    let mut v = UVec3::new(q.x as u32, q.y as u32, q.z as u32);
+
+    v = v.wrapping_mul(UVec3::splat(1664525)).wrapping_add(UVec3::splat(1013904223));
+    v.x = v.x.wrapping_add(v.y.wrapping_mul(v.z));
+    v.y = v.y.wrapping_add(v.z.wrapping_mul(v.x));
+    v.z = v.z.wrapping_add(v.x.wrapping_mul(v.y));
+    v ^= v >> 16;
+    v.x = v.x.wrapping_add(v.y.wrapping_mul(v.z));
+    v.y = v.y.wrapping_add(v.z.wrapping_mul(v.x));
+    v.z = v.z.wrapping_add(v.x.wrapping_mul(v.y));
+
+    // Scale to [0.0, 1.0) using 2^32 (4294967296.0) so it never hits 1.0
+    let f = v.as_vec3() / 4_294_967_296.0;
+
+    (f.x, f.y, f.z)
 }
 
 /// Sums the contribution of every light at one hit.
 fn shade_hit(hit: &Hit, scene: &Scene, settings: &ShadeSettings) -> Vec3 {
-    scene
+    // The albedo doesn't depend on the light, so the terrain is sampled once per hit
+    let light_reaching: Vec3 = scene
         .lights
         .iter()
         .map(|light| light_level(light, hit, scene, settings))
-        .sum()
+        .sum();
+    hit.planet.albedo(hit.point) * light_reaching
 }
 
-/// Light level of one light at one hit, with occlusion from the other planets.
+/// Light reaching one hit from one light, with occlusion from the other planets.
 fn light_level(light: &Light, hit: &Hit, scene: &Scene, settings: &ShadeSettings) -> Vec3 {
-    let albedo = hit.planet.albedo(hit.point);
-    let light_reaching = match light.light_type {
+    match light.light_type {
         LightType::AmbientLight => light.color,
         LightType::DirectionalLight => directional_light(light, hit, &scene.planets, settings),
         LightType::PointLight => point_light(light, hit, &scene.planets, settings),
         LightType::SpotLight { angle } => spot_light(light, angle, hit, &scene.planets, settings),
-    };
-    albedo * light_reaching
+    }
 }
 
 /// Light reaching a hit from a directional light, all rays are parallel to its forward.

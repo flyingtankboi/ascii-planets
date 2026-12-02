@@ -83,6 +83,7 @@ dependencies = [
  "ratatui",
  "render",
  "scene",
+ "terrain",
 ]
 
 [[package]]

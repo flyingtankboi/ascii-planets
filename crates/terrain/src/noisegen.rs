@@ -1,6 +1,4 @@
-use noise::{
-    Billow, Fbm, MultiFractal, NoiseFn, OpenSimplex, Perlin, RidgedMulti,
-};
+use noise::{Billow, Fbm, MultiFractal, NoiseFn, OpenSimplex, Perlin, RidgedMulti};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NoiseKind {
@@ -21,25 +19,25 @@ pub struct NoiseSettings {
     /// The type of noise to use
     pub kind: NoiseKind,
     /// How many levels of detail
-    pub octaves: usize, 
+    pub octaves: usize,
     /// Noise frequency
-    pub frequency: f64,    
-    /// Frequency multiplier 
-    pub lacunarity: f64, 
+    pub frequency: f64,
+    /// Frequency multiplier
+    pub lacunarity: f64,
     /// Amplitude decay per octave
     pub persistence: f64,
 }
 
 impl NoiseSettings {
-    pub fn with_seed(self, seed : u32) -> Self {
-        NoiseSettings{seed, ..self}
+    pub fn with_seed(self, seed: u32) -> Self {
+        NoiseSettings { seed, ..self }
     }
 }
 
 impl Default for NoiseSettings {
     /// A default seed for testing purposes
     fn default() -> Self {
-       Self {
+        Self {
             seed: 42,
             kind: NoiseKind::SimplexFbm,
             octaves: 6,
@@ -50,7 +48,7 @@ impl Default for NoiseSettings {
     }
 }
 
-/// A type to hold any sort of noise function 
+/// A type to hold any sort of noise function
 pub type Noise = Box<dyn NoiseFn<f64, 3>>;
 
 /// Builds a swappable 3D noise generator from settings
@@ -77,7 +75,7 @@ pub(crate) fn build_noise(s: NoiseSettings) -> Noise {
                 .set_lacunarity(s.lacunarity)
                 .set_persistence(s.persistence),
         ),
-        NoiseKind::Billow=> Box::new(
+        NoiseKind::Billow => Box::new(
             Billow::<OpenSimplex>::new(s.seed)
                 .set_octaves(s.octaves)
                 .set_frequency(s.frequency)

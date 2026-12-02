@@ -54,7 +54,6 @@ impl SphereCubeMap {
         let bottom = c01.lerp(c11, t.x);
         top.lerp(bottom, t.y)
     }
-
 }
 
 fn face_uv_to_dir(face: usize, uv: Vec2) -> Vec3 {
@@ -72,9 +71,17 @@ fn face_uv_to_dir(face: usize, uv: Vec2) -> Vec3 {
 fn dir_to_face_uv(dir: Vec3) -> (usize, Vec2) {
     let a = dir.abs();
     let (face, ma, uc, vc) = if a.x >= a.y && a.x >= a.z {
-        if dir.x > 0.0 { (0, a.x, -dir.z, -dir.y) } else { (1, a.x, dir.z, -dir.y) }
+        if dir.x > 0.0 {
+            (0, a.x, -dir.z, -dir.y)
+        } else {
+            (1, a.x, dir.z, -dir.y)
+        }
     } else if a.y >= a.x && a.y >= a.z {
-        if dir.y > 0.0 { (2, a.y, dir.x, dir.z) } else { (3, a.y, dir.x, -dir.z) }
+        if dir.y > 0.0 {
+            (2, a.y, dir.x, dir.z)
+        } else {
+            (3, a.y, dir.x, -dir.z)
+        }
     } else if dir.z > 0.0 {
         (4, a.z, dir.x, -dir.y)
     } else {
