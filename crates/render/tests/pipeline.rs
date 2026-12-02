@@ -8,7 +8,7 @@ use render::renderer::render;
 use render::settings::{GlyphRampChoice, Settings};
 use render::stages::map::{ColorMode, MapSettings};
 use render::stages::quantize::QuantizeSettings;
-use render::stages::shading::ShadeSettings;
+use render::stages::shading::{ShadeSettings, StarSettings};
 use render::stages::tonemap::{Operator, ToneMapSettings};
 use scene::Scene;
 use scene::camera::{Camera, CameraType};
@@ -21,7 +21,14 @@ const HEIGHT: usize = 10;
 
 fn settings() -> Settings {
     Settings {
-        shade_settings: ShadeSettings::default(),
+        // No stars, so empty sky stays dark and only planets light cells
+        shade_settings: ShadeSettings {
+            star_settings: StarSettings {
+                exist_threshold: 0.,
+                ..StarSettings::default()
+            },
+            ..ShadeSettings::default()
+        },
         tone_settings: ToneMapSettings::default(),
         map_settings: MapSettings::default(),
         quantize_settings: QuantizeSettings::default(),

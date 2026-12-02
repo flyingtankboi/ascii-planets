@@ -394,7 +394,7 @@ fn demo_settings() -> Settings {
             cell_aspect: terminal_cell_aspect().unwrap_or(ShadeSettings::default().cell_aspect),
             samples_x: 2,
             samples_y: 4,
-            star_settings : StarSettings::default(),
+            star_settings: StarSettings::default(),
         },
         tone_settings: ToneMapSettings::default(),
         map_settings: MapSettings::default(),

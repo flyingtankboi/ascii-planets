@@ -1,7 +1,7 @@
 //! Shading stage: turns a scene into a grid of linear-radiance fragments.
 //!
 //! TODO: spot lights, city lights, clouds.
-use glam::{Vec3, UVec3};
+use glam::{UVec3, Vec3};
 use scene::{
     Scene,
     geometry::HasPose,
@@ -11,10 +11,10 @@ use scene::{
 use std::iter::Sum;
 use std::ops::{Add, Div};
 
-use crate::{ trace::{
+use crate::trace::{
     intersect::{Hit, intersect_planets, intersect_with_one},
     ray::Ray,
-}};
+};
 
 use crate::grid::Grid;
 
@@ -41,7 +41,7 @@ pub struct ShadeSettings {
     /// Using twice `samples_x` spreads samples evenly over a 2:1 cell
     pub samples_y: usize,
     /// Settings for how to generate stars
-    pub star_settings : StarSettings,
+    pub star_settings: StarSettings,
 }
 
 impl Default for ShadeSettings {
@@ -51,7 +51,7 @@ impl Default for ShadeSettings {
             cell_aspect: 2.,
             samples_x: 1,
             samples_y: 1,
-            star_settings : StarSettings::default(),
+            star_settings: StarSettings::default(),
         }
     }
 }
@@ -103,7 +103,7 @@ pub(crate) fn shade(
 ) -> Grid<ShadeFragment> {
     let offsets = sample_offsets(settings);
     let sample_count = offsets.len() as f32;
-    Grid::new_with(width, height, |x, y| {
+    Grid::par_new_with(width, height, |x, y| {
         let total: ShadeFragment = offsets
             .iter()
             .map(|(offset_x, offset_y)| {
@@ -154,53 +154,58 @@ fn shade_ray(ray: &Ray, scene: &Scene, settings: &ShadeSettings) -> ShadeFragmen
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct StarSettings {
     /// Lower bound color in unbounded linear light
-    pub low_color : Vec3,
+    pub low_color: Vec3,
     /// Higher bound color in unbounded linear light
-    pub high_color : Vec3,
-    /// Lower bound for brightness 
-    pub low_brightness : f32,
+    pub high_color: Vec3,
+    /// Lower bound for brightness
+    pub low_brightness: f32,
     /// Higher bound for brightness
-    pub high_brightness : f32,
+    pub high_brightness: f32,
     /// Number between 0 and 1, 1 gives star all the time and 0 never
-    pub exist_threshold : f32,
+    pub exist_threshold: f32,
 }
 
 impl Default for StarSettings {
-   fn default() -> Self {
-       StarSettings { 
+    fn default() -> Self {
+        StarSettings {
             // Warm reddish white to white, at full intensity so brightness alone scales them
             low_color: Vec3::new(1.0, 0.514, 0.305),
             high_color: Vec3::new(1.0, 0.913, 0.831),
-            low_brightness: 0.2, high_brightness: 3.,
-            exist_threshold: 0.01
+            low_brightness: 0.2,
+            high_brightness: 3.,
+            exist_threshold: 0.01,
         }
-   } 
+    }
 }
 
-
-fn generate_star(ray : &Ray, settings : &StarSettings) -> ShadeFragment {
+fn generate_star(ray: &Ray, settings: &StarSettings) -> ShadeFragment {
     let (exists, color_lerp, brightness_lerp) = random_from_dir(ray.direction);
     if exists < settings.exist_threshold {
-        ShadeFragment { 
-            hit: 0., 
-            color: settings.low_color.lerp(settings.high_color, color_lerp) * 
-            // Cubed so most stars are faint and only a few are bright
-            lerp(settings.low_brightness, settings.high_brightness, brightness_lerp.powi(3))
-        } 
+        ShadeFragment {
+            hit: 0.,
+            color: settings.low_color.lerp(settings.high_color, color_lerp)
+                * lerp(
+                    settings.low_brightness,
+                    settings.high_brightness,
+                    brightness_lerp.powi(3),
+                ),
+        }
     } else {
         ShadeFragment::default()
     }
 }
 
-fn lerp(a : f32, b : f32, t : f32) -> f32 {
-    a + (b-a) * t
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
 }
 
 fn random_from_dir(dir: Vec3) -> (f32, f32, f32) {
     let q = (dir.normalize_or_zero() * 300.0).round().as_ivec3();
     let mut v = UVec3::new(q.x as u32, q.y as u32, q.z as u32);
 
-    v = v.wrapping_mul(UVec3::splat(1664525)).wrapping_add(UVec3::splat(1013904223));
+    v = v
+        .wrapping_mul(UVec3::splat(1664525))
+        .wrapping_add(UVec3::splat(1013904223));
     v.x = v.x.wrapping_add(v.y.wrapping_mul(v.z));
     v.y = v.y.wrapping_add(v.z.wrapping_mul(v.x));
     v.z = v.z.wrapping_add(v.x.wrapping_mul(v.y));

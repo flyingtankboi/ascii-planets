@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 scene = { path = "../scene"}
 glam = "0.34.3"
+rayon = "1.12.0"

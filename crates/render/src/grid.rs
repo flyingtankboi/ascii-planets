@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use std::ops::{Index, IndexMut};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +20,28 @@ impl<T> Grid<T> {
                 cells.push(f(x, y));
             }
         }
+        Self {
+            width,
+            height,
+            cells,
+        }
+    }
+
+    /// Parallel version of `new_with`
+    pub fn par_new_with<F>(width: usize, height: usize, f: F) -> Self
+    where
+        T: Send,
+        F: Fn(usize, usize) -> T + Sync + Send,
+    {
+        let cells: Vec<T> = (0..width * height)
+            .into_par_iter()
+            .map(|idx| {
+                let x = idx % width;
+                let y = idx / width;
+                f(x, y)
+            })
+            .collect();
+
         Self {
             width,
             height,
