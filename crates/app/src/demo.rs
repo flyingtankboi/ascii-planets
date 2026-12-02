@@ -8,13 +8,16 @@ use std::f32::consts::FRAC_PI_3;
 use render::settings::{GlyphRampChoice, Settings};
 use render::stages::map::MapSettings;
 use render::stages::quantize::{GlyphRamp, QuantizeSettings};
-use render::stages::shading::{DiffuseModel, ShadeSettings};
+use render::stages::shading::{DiffuseModel, ShadeSettings, StarSettings};
 use render::stages::tonemap::ToneMapSettings;
 use scene::Scene;
 use scene::camera::{Camera, CameraType};
 use scene::geometry::Pose;
 use scene::light::{Light, LightType};
 use scene::planet::Planet;
+use terrain::TerrainSettings;
+use terrain::noisegen::{NoiseKind, NoiseSettings};
+use terrain::settings::{ClimateSettings, PaletteSettings, ShapeSettings};
 
 /// Enum to store the different demos
 #[derive(Clone, ValueEnum)]
@@ -27,6 +30,10 @@ pub enum DemoOption {
     Eclipse,
     /// Colored point lights and a spot light, with a moon in the spot light's beam
     Lights,
+    /// Three worlds from the same generator: earth like, desert and frozen
+    Worlds,
+    /// A close up of an alien world with ridged mountain ranges
+    Alien,
 }
 
 impl DemoOption {
@@ -37,6 +44,8 @@ impl DemoOption {
             DemoOption::Color => demo_color_scene(),
             DemoOption::Eclipse => demo_eclipse_scene(),
             DemoOption::Lights => demo_lights_scene(),
+            DemoOption::Worlds => demo_worlds_scene(),
+            DemoOption::Alien => demo_alien_scene(),
         };
         (scene, demo_settings())
     }
@@ -58,17 +67,20 @@ pub fn terminal_cell_aspect() -> Option<f32> {
 fn demo_scene() -> Scene {
     let sun_direction = Vec3::new(1., -0.5, 1.).normalize();
     Scene {
-        planets: vec![Planet::from_geometry(Vec3::new(0., 0., 5.), 2.)],
+        planets: vec![
+            Planet::from_geometry(Vec3::new(0., 0., 5.), 2.)
+                .with_terrain(TerrainSettings::default()),
+        ],
         lights: vec![
             Light {
                 pose: Pose::new(Vec3::ZERO, Quat::from_rotation_arc(Vec3::Z, sun_direction)),
                 light_type: LightType::DirectionalLight,
-                color: Vec3::new(1., 1., 0.),
+                color: Vec3::new(2.5, 2.5, 2.5),
             },
             Light {
                 pose: Pose::default(),
                 light_type: LightType::AmbientLight,
-                color: Vec3::new(0., 0.1, 0.1),
+                color: Vec3::new(0.1, 0.1, 0.1),
             },
         ],
         camera: Camera::new(CameraType::Perspective {
@@ -154,6 +166,186 @@ fn demo_lights_scene() -> Scene {
     }
 }
 
+/// Worlds demo: the same generator with three settings side by side, seen from further away.
+/// Earth like in the middle, a dry desert world on the left and a frozen world on the right.
+fn demo_worlds_scene() -> Scene {
+    let earth = TerrainSettings::default();
+
+    // No water and no beach: rusty plains with frost caps at the poles
+    let desert = TerrainSettings {
+        shape: ShapeSettings {
+            elevation: NoiseSettings {
+                kind: NoiseKind::Billow,
+                frequency: 2.,
+                ..NoiseSettings::default()
+            },
+            ..ShapeSettings::default()
+        },
+        climate: ClimateSettings {
+            sea_level: 0.,
+            beach_width: 0.,
+            latitude_influence: 0.9,
+            ..ClimateSettings::default()
+        },
+        palette: PaletteSettings {
+            biomes: [
+                [
+                    srgb(0.85, 0.8, 0.78),
+                    srgb(0.92, 0.9, 0.9),
+                    srgb(0.97, 0.97, 1.),
+                ],
+                [
+                    srgb(0.6, 0.3, 0.15),
+                    srgb(0.55, 0.27, 0.15),
+                    srgb(0.45, 0.22, 0.12),
+                ],
+                [
+                    srgb(0.8, 0.45, 0.2),
+                    srgb(0.72, 0.38, 0.18),
+                    srgb(0.62, 0.3, 0.15),
+                ],
+            ],
+            ..PaletteSettings::default()
+        },
+    };
+
+    // Seas frozen everywhere but the equator, icy lands with dark rock where it is warmer
+    let frozen = TerrainSettings {
+        shape: ShapeSettings {
+            elevation: NoiseSettings::default().with_seed(7),
+            ..ShapeSettings::default()
+        },
+        climate: ClimateSettings {
+            latitude_influence: 0.8,
+            altitude_influence: 0.8,
+            ice_temperature: 0.55,
+            ..ClimateSettings::default()
+        },
+        palette: PaletteSettings {
+            biomes: [
+                [
+                    srgb(0.9, 0.93, 0.97),
+                    srgb(0.95, 0.97, 1.),
+                    srgb(1., 1., 1.),
+                ],
+                [
+                    srgb(0.55, 0.6, 0.65),
+                    srgb(0.7, 0.78, 0.85),
+                    srgb(0.85, 0.9, 0.95),
+                ],
+                [
+                    srgb(0.3, 0.3, 0.32),
+                    srgb(0.4, 0.42, 0.45),
+                    srgb(0.55, 0.6, 0.62),
+                ],
+            ],
+            shallow_water: srgb(0.15, 0.35, 0.5),
+            deep_water: srgb(0.03, 0.08, 0.2),
+            ice: srgb(0.8, 0.9, 1.),
+            ..PaletteSettings::default()
+        },
+    };
+
+    let planet = |x: f32, terrain| {
+        Planet::from_geometry(Vec3::new(x, 0., 0.), 1.)
+            .with_tilt(0.4)
+            .with_spin_speed(0.3)
+            .with_terrain(terrain)
+    };
+
+    // Far enough to see the three planets, the orbit camera keeps this altitude
+    let mut camera = Camera::new(CameraType::Perspective {
+        fov_radian: FRAC_PI_3,
+    });
+    camera.altitude = 4.5;
+
+    Scene {
+        planets: vec![planet(0., earth), planet(-2.6, desert), planet(2.6, frozen)],
+        lights: vec![
+            directional_light(Vec3::new(1., -0.3, 0.8), Vec3::splat(2.5)),
+            ambient_light(Vec3::splat(0.05)),
+        ],
+        camera,
+    }
+}
+
+/// Alien demo: ridged noise gives sharp mountain ranges, with a purple and teal palette
+/// and glowing turquoise seas.
+fn demo_alien_scene() -> Scene {
+    let alien = TerrainSettings {
+        shape: ShapeSettings {
+            elevation: NoiseSettings {
+                kind: NoiseKind::RidgedMulti,
+                frequency: 1.8,
+                octaves: 7,
+                ..NoiseSettings::default()
+            },
+            ..ShapeSettings::default()
+        },
+        // Ridged noise is mostly high, so a high sea level turns the ridges into island chains
+        // and a strong altitude influence turns their crests into cold pale peaks
+        climate: ClimateSettings {
+            sea_level: 0.65,
+            latitude_influence: 0.4,
+            altitude_influence: 0.9,
+            beach_width: 0.03,
+            ..ClimateSettings::default()
+        },
+        palette: PaletteSettings {
+            biomes: [
+                [
+                    srgb(0.35, 0.2, 0.5),
+                    srgb(0.5, 0.35, 0.7),
+                    srgb(0.85, 0.8, 1.),
+                ],
+                [
+                    srgb(0.55, 0.15, 0.45),
+                    srgb(0.2, 0.55, 0.5),
+                    srgb(0.1, 0.45, 0.35),
+                ],
+                [
+                    srgb(0.95, 0.55, 0.2),
+                    srgb(0.85, 0.3, 0.4),
+                    srgb(0.6, 0.1, 0.35),
+                ],
+            ],
+            shallow_water: srgb(0.2, 0.9, 0.75),
+            deep_water: srgb(0.05, 0.15, 0.35),
+            beach: srgb(0.95, 0.75, 0.85),
+            ice: srgb(0.8, 1., 0.95),
+        },
+    };
+
+    Scene {
+        planets: vec![
+            Planet::from_geometry(Vec3::ZERO, 2.)
+                .with_tilt(0.3)
+                .with_spin_speed(0.15)
+                .with_terrain(alien),
+        ],
+        lights: vec![
+            directional_light(Vec3::new(1., -0.2, 0.6), Vec3::new(2.4, 2.2, 2.)),
+            // Faint magenta from the other side so the night side isn't black
+            directional_light(Vec3::new(-1., 0.3, 0.2), Vec3::new(0.25, 0.05, 0.3)),
+            ambient_light(Vec3::new(0.02, 0.01, 0.03)),
+        ],
+        camera: Camera::new(CameraType::Perspective {
+            fov_radian: FRAC_PI_3,
+        }),
+    }
+}
+
+/// Converts a color picked on screen (sRGB) to the linear RGB the palettes expect
+fn srgb(r: f32, g: f32, b: f32) -> Vec3 {
+    Vec3::new(r, g, b).map(|c| {
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    })
+}
+
 /// Directional light travelling along `direction`
 fn directional_light(direction: Vec3, color: Vec3) -> Light {
     Light {
@@ -202,6 +394,7 @@ fn demo_settings() -> Settings {
             cell_aspect: terminal_cell_aspect().unwrap_or(ShadeSettings::default().cell_aspect),
             samples_x: 2,
             samples_y: 4,
+            star_settings : StarSettings::default(),
         },
         tone_settings: ToneMapSettings::default(),
         map_settings: MapSettings::default(),

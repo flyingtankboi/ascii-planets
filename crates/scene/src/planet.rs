@@ -1,9 +1,10 @@
 use glam::{Quat, Vec3};
+use terrain::{Terrain, TerrainSettings};
 
 use crate::geometry::{HasPose, Pose, Sphere};
 
 // Represents the planets in the scene
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Planet {
     /// Pose in 3D space.
     /// see [`Pose`]
@@ -12,6 +13,8 @@ pub struct Planet {
     pub geometry: Sphere,
     /// Spin speed along its local Y axis in radian per second
     pub spin_speed: f32,
+    /// The planets texture
+    pub terrain : Option<Terrain>,
 }
 
 impl HasPose for Planet {
@@ -31,7 +34,28 @@ impl Planet {
             pose: Pose::new(position, Quat::IDENTITY),
             geometry: Sphere { radius },
             spin_speed: 0.,
+            terrain : None,
         }
+    }
+
+    /// Sets the spin speed of the planet
+    pub fn with_spin_speed(self, spin_speed : f32) -> Self {
+        Planet { spin_speed, ..self}
+    }
+
+    /// Add a tilt with angles in radians
+    pub fn with_tilt(self, angle : f32) -> Self {
+        let tilt = Quat::from_rotation_z(angle);
+
+        Planet{
+            pose : Pose{ position : self.position(), orientation : tilt * self.orientation()},
+            ..self
+        }
+    }
+
+    /// Add a terrain
+    pub fn with_terrain(self, terrain :TerrainSettings) -> Self {
+        Planet {terrain : Some(Terrain::new(terrain)), ..self}
     }
 
     /// Get the planet's radius
@@ -47,6 +71,14 @@ impl Planet {
 
     /// Gives the albedo of a point (projected to the sphere) of the planet
     pub fn albedo(&self, point: Vec3) -> Vec3 {
-        Vec3::new(1., 1., 1.)
+
+        if let Some(terrain) = &self.terrain {
+            let offset = point - self.position();
+
+            let p = (self.orientation().inverse() * offset).normalize();
+            terrain.albedo(p)
+        } else {
+            Vec3::new(1.,1.,1.)
+        }
     }
 }

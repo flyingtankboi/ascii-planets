@@ -1,6 +1,5 @@
 //! Terminal based ascii planet renderer
 use clap::Parser;
-use crossterm::event::{self, KeyCode};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Stylize};
 use ratatui::widgets::Paragraph;

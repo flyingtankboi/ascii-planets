@@ -8,5 +8,6 @@ crossterm = "0.29.0"
 ratatui = "0.30.2"
 render = { path = "../render"}
 scene = { path = "../scene"}
+terrain = { path = "../terrain"}
 glam = "0.34.3"
 clap = { version = "4.6.10", features = ["derive"] }
